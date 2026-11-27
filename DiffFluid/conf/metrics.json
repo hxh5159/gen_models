@@ -1,0 +1,6 @@
+{
+  "relative_l2": 0.45422135891570475,
+  "n_test_samples": 50,
+  "num_denoise_steps": 100,
+  "dataset": "darcy"
+}

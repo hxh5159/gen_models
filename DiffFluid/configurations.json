@@ -1,0 +1,14 @@
+{
+  "framework": "PyTorch",
+  "task": "diffusion_pde_solver",
+  "allow_remote": true,
+  "model": {
+    "type": "Diffusion Transformer (DiT) 条件去噪扩散流体方程求解器",
+    "repo_id": "OneScience/DiffFluid-DDM"
+  },
+  "pipeline": {
+    "type": "conditional_denoising_diffusion"
+  },
+  "preprocessor": {},
+  "train": {}
+}
