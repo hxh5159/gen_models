@@ -219,24 +219,32 @@ class DiffFluidModel(nn.Module):
         return noise_pred, noise
 
     @torch.no_grad()
-    def sample(self, x, num_steps=None, eta=0.0):
+    def sample(self, x, num_steps=None, eta=0.0, *, sampler="legacy"):
         """Conditional generation: start from standard Gaussian, denoise iteratively.
 
         x: (B, Cx, H, W); returns (B, Cy, H, W) denoised y.
         """
-        num_steps = num_steps or self.scheduler.num_timesteps
+        num_timesteps = self.scheduler.num_timesteps
+        num_steps = num_timesteps if num_steps is None else num_steps
+        if not 1 <= num_steps <= num_timesteps:
+            raise ValueError(f"num_steps must be between 1 and {num_timesteps}")
+        if not 0 <= eta <= 1:
+            raise ValueError("eta must be between 0 and 1")
+        if sampler not in ("ddim", "legacy"):
+            raise ValueError(f"Unknown sampler: {sampler}")
         B, _, H, W = x.shape
         device = x.device
         y = torch.randn(B, self.out_channels, H, W, device=device)
 
-        # build reversed timestep sequence
-        ts = torch.linspace(0, self.scheduler.num_timesteps - 1, num_steps, dtype=torch.long, device=device)
-        ts = torch.flip(ts, dims=[0])
-
-        for i in range(num_steps):
-            t_val = ts[i]
-            t = torch.full((B,), t_val, dtype=torch.long, device=device)
+        timesteps = torch.linspace(0, num_timesteps - 1, num_steps, dtype=torch.long).flip(0).tolist()
+        if num_steps == 1 and sampler == "ddim":
+            timesteps = [num_timesteps - 1]
+        for current, previous in zip(timesteps, timesteps[1:] + [-1]):
+            t = torch.full((B,), current, dtype=torch.long, device=device)
+            t_prev = torch.full_like(t, previous)
             s = torch.cat([y, x], dim=1)
             noise_pred = self.dit(s, t)
-            y = self.scheduler.sample_step(y, noise_pred, t, eta=eta)
+            y = self.scheduler.sample_step(
+                y, noise_pred.float(), t, eta=eta, previous=t_prev, legacy=sampler == "legacy"
+            )
         return y

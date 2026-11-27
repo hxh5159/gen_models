@@ -1,7 +1,7 @@
 dataset: "ns"                # ns | darcy
 data:
-  ns_path: "/public/share/sugonhpcapp01/onestore/onedatasets/FNO_data/NavierStokes_V1e-5_N1200_T20.zip"
-  darcy_path: "/public/share/sugonhpcapp01/onestore/onedatasets/FNO_data/Darcy_421.zip"
+  ns_path: "../data/NavierStokes_V1e-5_N1200_T20.zip"
+  darcy_path: "../data/piececonst_r421_N1024_smooth2.mat"
   darcy_mat: "piececonst_r421_N1024_smooth2.mat"
   darcy_downsample: 85
   split:
@@ -17,6 +17,7 @@ diffusion:
   noise_schedule: "linear"
   multi_res:
     enabled: true
+    mode: "legacy"
     num_scales: 3
     alphas: [0.5, 1.0, 1.5]
     sigmas: [0.1, 0.5, 1.0]
@@ -35,7 +36,7 @@ training:
   epochs: 50
   lr: 1.0e-4
   weight_decay: 0.0
-  warmup_steps: 1000
+  warmup_steps: 0  # Upstream training did not apply a warmup.
   scheduler: "cosine"
   l2_weight: 1.0
   l1_weight: 0.5

@@ -1,94 +1,128 @@
 import argparse
-import os
+import hashlib
+import json
+import sys
+from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import torch
 
-from models.diffusion import DiffusionScheduler
-from models.multi_res_noise import MultiResolutionNoise
-from models.dit import DiffFluidModel
-from data.dataloaders import build_dataloaders
-from utils.config import load_config, prepare_output_dirs
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from model.config import load_config
+from model.dataloaders import build_dataloaders
+from model.metrics import relative_l2
+from model.runtime import (
+    DEFAULT_CONFIG, PROJECT_ROOT, build_model, load_checkpoint, precision_context, select_device,
+    set_data_path, set_seed,
+)
+
+
+def prediction_parser(description):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--data-path", type=Path, help="Override the active dataset's .mat or .zip file")
+    parser.add_argument("--checkpoint", type=Path, help="Path to a saved DiffFluid checkpoint")
+    parser.add_argument("--num-steps", type=int)
+    parser.add_argument("--eta", type=float, default=0.0)
+    parser.add_argument("--sampler", choices=("legacy", "ddim"), default="legacy")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--batch-size", type=int)
+    parser.add_argument("--device")
+    parser.add_argument("--precision", choices=("fp32", "fp16", "bf16"), default="fp32")
+    return parser
+
+
+def calculate_metrics(predictions, targets):
+    return {
+        "relative_l2": relative_l2(torch.from_numpy(predictions), torch.from_numpy(targets)),
+        "mse": float(np.square(predictions - targets, dtype=np.float64).mean()),
+        "n_test_samples": len(targets),
+        "field_shape": list(targets.shape[1:]),
+    }
+
+
+@torch.inference_mode()
+def predict(args):
+    cfg = load_config(args.config)
+    model_dir = PROJECT_ROOT / cfg.get("output", {}).get("checkpoint_dir", "checkpoints")
+    checkpoint_path = args.checkpoint or model_dir / "best.pt"
+    device = select_device(args.device)
+    set_seed(args.seed)
+    if device.type == "cuda":
+        torch.set_float32_matmul_precision("high")
+    checkpoint = load_checkpoint(checkpoint_path)
+    saved_cfg = deepcopy(checkpoint.get("cfg", cfg))
+    dataset = saved_cfg.get("dataset", "ns")
+    data_settings = saved_cfg.setdefault("data", {})
+    for key in (f"{dataset}_path", "num_workers"):
+        if key in cfg.get("data", {}):
+            data_settings[key] = cfg["data"][key]
+    set_data_path(saved_cfg, args.data_path)
+    if args.batch_size is not None:
+        saved_cfg.setdefault("training", {})["batch_size"] = args.batch_size
+    stats = checkpoint.get("stats")
+    _, _, test_loader, in_channels, out_channels, stats = build_dataloaders(
+        saved_cfg, normalization_stats=stats, config_dir=args.config.resolve().parent
+    )
+    if (in_channels, out_channels) != (checkpoint["in_channels"], checkpoint["out_channels"]):
+        raise ValueError("Checkpoint channel counts differ from the test data")
+    model = build_model(saved_cfg, in_channels, out_channels, device)
+    model.load_state_dict(checkpoint["model"])
+    epoch = int(checkpoint["epoch"]) + 1 if "epoch" in checkpoint else None
+    del checkpoint
+    model.eval()
+
+    num_steps = model.scheduler.num_timesteps if args.num_steps is None else args.num_steps
+    print(f"dataset={dataset} checkpoint={checkpoint_path.name} device={device} "
+          f"sampler={args.sampler} denoise_steps={num_steps}", flush=True)
+    preds, targets = [], []
+    for index, (x, y) in enumerate(test_loader, start=1):
+        with precision_context(device, args.precision):
+            result = model.sample(x.to(device), num_steps=num_steps, eta=args.eta, sampler=args.sampler)
+        if not torch.isfinite(result).all():
+            raise RuntimeError(f"Non-finite samples in test batch {index}")
+        preds.append(result.cpu())
+        targets.append(y)
+        print(f"test batch {index}/{len(test_loader)}", flush=True)
+
+    predictions_norm = torch.cat(preds).numpy()
+    targets_norm = torch.cat(targets).numpy()
+    predictions = predictions_norm * stats.get("y_std", 1.0) + stats.get("y_mean", 0.0)
+    true_field = targets_norm * stats.get("y_std", 1.0) + stats.get("y_mean", 0.0)
+    with checkpoint_path.open("rb") as checkpoint_file:
+        checkpoint_hash = hashlib.sha256()
+        for chunk in iter(lambda: checkpoint_file.read(1024 * 1024), b""):
+            checkpoint_hash.update(chunk)
+    metrics = {
+        **calculate_metrics(predictions, true_field),
+        "dataset": dataset,
+        "num_denoise_steps": num_steps,
+        "sampler": args.sampler,
+        "eta": args.eta,
+        "seed": args.seed,
+        "precision": args.precision,
+        "checkpoint_epoch": epoch,
+        "checkpoint_sha256": checkpoint_hash.hexdigest(),
+    }
+    return predictions, true_field, predictions_norm, targets_norm, metrics
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--config", default="configs/diff_fluid.yaml")
-    parser.add_argument("--checkpoint", default=None, help="path to best.pt / last.pt")
-    parser.add_argument("--num-steps", type=int, default=None, help="denoise steps")
-    parser.add_argument("--eta", type=float, default=0.0, help="stochastic factor")
-    parser.add_argument("--out-dir", default=None, help="output dir for predictions")
-    parser.add_argument("--device", default=None)
+    parser = prediction_parser("Generate physical fields on the held-out DiffFluid test set")
+    parser.add_argument("--out-dir", type=Path)
     args = parser.parse_args()
-
-    cfg = load_config(args.config)
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(args.config)))
-    ckpt_dir, log_dir = prepare_output_dirs(base_dir, cfg)
-
-    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    ckpt_path = args.checkpoint or os.path.join(ckpt_dir, "best.pt")
-    print(f"device: {device}, checkpoint: {ckpt_path}")
-
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
-    saved_cfg = ckpt.get("cfg", cfg)
-    stats = ckpt.get("stats", {})
-    in_channels = ckpt["in_channels"]
-    out_channels = ckpt["out_channels"]
-
-    _, _, test_loader, _, _, _ = build_dataloaders(saved_cfg, smoke=False)
-
-    diff_cfg = saved_cfg.get("diffusion", {})
-    scheduler = DiffusionScheduler(
-        num_timesteps=diff_cfg.get("num_timesteps", 1000),
-        beta_start=diff_cfg.get("beta_start", 1e-4),
-        beta_end=diff_cfg.get("beta_end", 0.02),
-    ).to(device)
-    mr_cfg = diff_cfg.get("multi_res", {})
-    multi_res_noise = MultiResolutionNoise(
-        num_scales=mr_cfg.get("num_scales", 3),
-        alphas=mr_cfg.get("alphas", [0.5, 1.0, 1.5]),
-        sigmas=mr_cfg.get("sigmas", [0.1, 0.5, 1.0]),
-    )
-    m_cfg = saved_cfg.get("model", {})
-    model = DiffFluidModel(
-        scheduler, multi_res_noise,
-        in_channels=in_channels, out_channels=out_channels,
-        hidden_dim=m_cfg.get("hidden_dim", 384),
-        depth=m_cfg.get("depth", 12),
-        num_heads=m_cfg.get("num_heads", 6),
-        patch_size=m_cfg.get("patch_size", 8),
-        mlp_ratio=m_cfg.get("mlp_ratio", 4.0),
-        dropout=m_cfg.get("dropout", 0.0),
-    ).to(device)
-    model.load_state_dict(ckpt["model"])
-    model.eval()
-
-    out_dir = args.out_dir or os.path.join(base_dir, "outputs")
-    os.makedirs(out_dir, exist_ok=True)
-
-    all_preds = []
-    all_targets = []
-    with torch.no_grad():
-        for x, y in test_loader:
-            x = x.to(device)
-            y_pred = model.sample(x, num_steps=args.num_steps, eta=args.eta)
-            all_preds.append(y_pred.cpu())
-            all_targets.append(y)
-
-    preds = torch.cat(all_preds, dim=0)
-    targets = torch.cat(all_targets, dim=0)
-
-    # denormalize
-    y_mean = torch.tensor(stats.get("y_mean", 0.0), dtype=torch.float32)
-    y_std = torch.tensor(stats.get("y_std", 1.0), dtype=torch.float32)
-    preds_raw = preds * y_std + y_mean
-    targets_raw = targets * y_std + y_mean
-
-    np.save(os.path.join(out_dir, "predictions.npy"), preds_raw.numpy())
-    np.save(os.path.join(out_dir, "targets.npy"), targets_raw.numpy())
-    np.save(os.path.join(out_dir, "predictions_normalized.npy"), preds.numpy())
-    np.save(os.path.join(out_dir, "targets_normalized.npy"), targets.numpy())
-    print(f"predictions saved to {out_dir}")
+    predictions, targets, predictions_norm, targets_norm, metrics = predict(args)
+    out_dir = args.out_dir or PROJECT_ROOT / f"outputs_{metrics['dataset']}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    np.save(out_dir / "predictions.npy", predictions)
+    np.save(out_dir / "targets.npy", targets)
+    np.save(out_dir / "predictions_normalized.npy", predictions_norm)
+    np.save(out_dir / "targets_normalized.npy", targets_norm)
+    (out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+    print(f"relative L2={metrics['relative_l2']:.6f}, predictions saved to {out_dir}")
 
 
 if __name__ == "__main__":

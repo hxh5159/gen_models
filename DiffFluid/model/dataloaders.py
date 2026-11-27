@@ -1,61 +1,84 @@
-import torch
+from pathlib import Path
+
 from torch.utils.data import DataLoader
 
-from .fno_datasets import NSDataset, DarcyDataset, build_ns_split, build_darcy_split
+from .fno_datasets import (
+    DARCY_MAT_NAME,
+    DarcyDataset,
+    NSDataset,
+    build_ns_split,
+    load_darcy_fields,
+    load_ns_fields,
+)
 
 
-def build_dataloaders(cfg, smoke=False):
-    """Build train/val/test dataloaders for the configured dataset.
+def _dataset_path(data_cfg, key, config_dir):
+    value = data_cfg.get(key)
+    if not value:
+        raise ValueError(f"Set data.{key} to a local .mat or .zip dataset file")
+    path = Path(value).expanduser()
+    if not path.is_absolute() and config_dir is not None:
+        path = Path(config_dir) / path
+    return path.resolve()
 
-    In smoke mode, uses tiny subsets to validate the loop.
-    """
+
+def build_dataloaders(cfg, smoke=False, *, normalization_stats=None, config_dir=None):
+    """Read a dataset once and build loaders with shared train normalization."""
     dataset_name = cfg.get("dataset", "ns")
     data_cfg = cfg.get("data", {})
     split_cfg = data_cfg.get("split", {})
+    training_cfg = cfg.get("training", {})
     train_n = split_cfg.get("train", 200)
     test_n = split_cfg.get("test", 50)
     val_ratio = split_cfg.get("val_ratio", 0.1)
-    seed = split_cfg.get("seed", 0)
-    batch_size = cfg.get("training", {}).get("batch_size", 16)
+    seed = split_cfg.get("seed", data_cfg.get("seed", 0))
+    batch_size = training_cfg.get("batch_size", 16)
+    num_workers = data_cfg.get("num_workers", 0)
 
     if smoke:
         train_n = min(train_n, 16)
         test_n = min(test_n, 8)
-        batch_size = 4
+        batch_size = min(batch_size, 4)
 
+    if train_n < 2 or test_n < 1:
+        raise ValueError("The split needs at least two development samples and one test sample")
+    if batch_size < 1 or num_workers < 0:
+        raise ValueError("Batch size must be positive and number of workers must be nonnegative")
+
+    sample_limit = train_n + test_n
     if dataset_name == "ns":
-        zip_path = data_cfg.get("ns_path")
-        total = 1200
-        train_idx, val_idx, test_idx = build_ns_split(total, train_n, test_n, val_ratio, seed)
-        stats = None
-        # compute normalization stats on train subset first
-        train_ds = NSDataset(zip_path, train_idx, return_stats=True)
-        stats = train_ds.norm_stats
-        train_ds = NSDataset(zip_path, train_idx, normalize_stats=stats)
-        val_ds = NSDataset(zip_path, val_idx, normalize_stats=stats)
-        test_ds = NSDataset(zip_path, test_idx, normalize_stats=stats)
+        path = _dataset_path(data_cfg, "ns_path", config_dir)
+        fields = load_ns_fields(path, sample_limit=sample_limit)
+        dataset_type = NSDataset
+        dataset_args = (path,)
     elif dataset_name == "darcy":
-        zip_path = data_cfg.get("darcy_path")
-        mat_name = data_cfg.get("darcy_mat", "piececonst_r421_N1024_smooth2.mat")
+        path = _dataset_path(data_cfg, "darcy_path", config_dir)
+        mat_name = data_cfg.get("darcy_mat", DARCY_MAT_NAME)
         target_res = data_cfg.get("darcy_downsample", 85)
-        total = 1024
-        train_idx, val_idx, test_idx = build_darcy_split(total, train_n, test_n, val_ratio, seed)
-        train_ds = DarcyDataset(zip_path, mat_name, train_idx, target_res=target_res, return_stats=True)
-        stats = train_ds.norm_stats
-        train_ds = DarcyDataset(zip_path, mat_name, train_idx, target_res=target_res, normalize_stats=stats)
-        val_ds = DarcyDataset(zip_path, mat_name, val_idx, target_res=target_res, normalize_stats=stats)
-        test_ds = DarcyDataset(zip_path, mat_name, test_idx, target_res=target_res, normalize_stats=stats)
+        fields = load_darcy_fields(path, mat_name, target_res, sample_limit)
+        dataset_type = DarcyDataset
+        dataset_args = (path, mat_name)
     else:
-        raise ValueError(f"unknown dataset: {dataset_name}")
+        raise ValueError(f"Unknown dataset: {dataset_name}")
 
-    loader_kwargs = {"batch_size": batch_size, "shuffle": True, "num_workers": 2, "drop_last": True}
-    val_loader_kwargs = {"batch_size": batch_size, "shuffle": False, "num_workers": 2, "drop_last": False}
+    x, y = fields
+    train_idx, val_idx, test_idx = build_ns_split(len(x), train_n, test_n, val_ratio, seed)
+    train_ds = dataset_type(
+        *dataset_args,
+        train_idx,
+        normalize_stats=normalization_stats,
+        return_stats=normalization_stats is None,
+        fields=fields,
+    )
+    stats = train_ds.norm_stats
+    val_ds = dataset_type(*dataset_args, val_idx, normalize_stats=stats, fields=fields)
+    test_ds = dataset_type(*dataset_args, test_idx, normalize_stats=stats, fields=fields)
 
-    train_loader = DataLoader(train_ds, **loader_kwargs)
-    val_loader = DataLoader(val_ds, **val_loader_kwargs)
-    test_loader = DataLoader(test_ds, **val_loader_kwargs)
+    loader_kwargs = {"batch_size": batch_size, "num_workers": num_workers}
+    train_loader = DataLoader(
+        train_ds, shuffle=True, drop_last=len(train_ds) >= batch_size, **loader_kwargs
+    )
+    val_loader = DataLoader(val_ds, **loader_kwargs)
+    test_loader = DataLoader(test_ds, **loader_kwargs)
 
-    sample_x, sample_y = train_ds[0]
-    in_channels = sample_x.shape[0]
-    out_channels = sample_y.shape[0]
-    return train_loader, val_loader, test_loader, in_channels, out_channels, stats
+    return train_loader, val_loader, test_loader, x.shape[1], y.shape[1], stats
