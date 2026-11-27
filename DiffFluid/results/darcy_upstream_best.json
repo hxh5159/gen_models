@@ -1,0 +1,18 @@
+{
+  "relative_l2": 0.45423991882050585,
+  "mse": 9.486770219182374e-06,
+  "n_test_samples": 50,
+  "field_shape": [
+    1,
+    85,
+    85
+  ],
+  "dataset": "darcy",
+  "num_denoise_steps": 100,
+  "sampler": "legacy",
+  "eta": 0.0,
+  "seed": 0,
+  "precision": "fp32",
+  "checkpoint_epoch": 31,
+  "checkpoint_sha256": "af8e89f13bd210055a3ba3899a275f252982e757d2327d1889e7f074873f81b7"
+}
