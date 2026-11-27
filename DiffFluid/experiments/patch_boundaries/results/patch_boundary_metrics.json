@@ -1,0 +1,274 @@
+{
+  "n_test_samples": 50,
+  "field_shape": [
+    1,
+    85,
+    85
+  ],
+  "boundary_margin_cells": 5,
+  "comparison_sample_index": 9,
+  "relative_l2_definition": "Mean over cases of the raw-field L2 residual divided by the target L2 norm.",
+  "gradient_mae_definition": "Mean absolute error in first differences of physical pressure. All lattice calculations omit the common outer margin.",
+  "variants": {
+    "baseline_p5": {
+      "mean_relative_l2": 0.4496032898583835,
+      "comparison_sample_relative_l2": 0.4527798956777361,
+      "own_lattice": {
+        "period": 5,
+        "x": {
+          "seam_mae": 0.0009530707515643111,
+          "within_patch_mae": 0.0002661116936440683,
+          "seam_excess_mae": 0.0006869590579202428,
+          "seam_to_within_patch_ratio": 3.581468888169452,
+          "all_interior_edges_mae": 0.0003960769208181683,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0009530707515643111,
+            0.00024160980693582032,
+            0.00025235167713214956,
+            0.00031776340858389934,
+            0.000252721881924404
+          ]
+        },
+        "y": {
+          "seam_mae": 0.0007317808533619557,
+          "within_patch_mae": 0.00024466586503924594,
+          "seam_excess_mae": 0.0004871149883227097,
+          "seam_to_within_patch_ratio": 2.9909397179070054,
+          "all_interior_edges_mae": 0.0003368227547219208,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0007317808533619557,
+            0.000204477271967464,
+            0.0002783953200280666,
+            0.00025412618594451085,
+            0.0002416646822169423
+          ]
+        },
+        "combined": {
+          "seam_mae": 0.0008424258024631334,
+          "within_patch_mae": 0.00025538877934165713,
+          "seam_excess_mae": 0.0005870370231214763,
+          "seam_to_within_patch_ratio": 3.2986014680627087,
+          "all_interior_edges_mae": 0.00036644983777004455
+        }
+      },
+      "fixed_p5_lattice": {
+        "period": 5,
+        "x": {
+          "seam_mae": 0.0009530707515643111,
+          "within_patch_mae": 0.0002661116936440683,
+          "seam_excess_mae": 0.0006869590579202428,
+          "seam_to_within_patch_ratio": 3.581468888169452,
+          "all_interior_edges_mae": 0.0003960769208181683,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0009530707515643111,
+            0.00024160980693582032,
+            0.00025235167713214956,
+            0.00031776340858389934,
+            0.000252721881924404
+          ]
+        },
+        "y": {
+          "seam_mae": 0.0007317808533619557,
+          "within_patch_mae": 0.00024466586503924594,
+          "seam_excess_mae": 0.0004871149883227097,
+          "seam_to_within_patch_ratio": 2.9909397179070054,
+          "all_interior_edges_mae": 0.0003368227547219208,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0007317808533619557,
+            0.000204477271967464,
+            0.0002783953200280666,
+            0.00025412618594451085,
+            0.0002416646822169423
+          ]
+        },
+        "combined": {
+          "seam_mae": 0.0008424258024631334,
+          "within_patch_mae": 0.00025538877934165713,
+          "seam_excess_mae": 0.0005870370231214763,
+          "seam_to_within_patch_ratio": 3.2986014680627087,
+          "all_interior_edges_mae": 0.00036644983777004455
+        }
+      }
+    },
+    "patch3": {
+      "mean_relative_l2": 0.6964452286444274,
+      "comparison_sample_relative_l2": 0.925358229446145,
+      "own_lattice": {
+        "period": 3,
+        "x": {
+          "seam_mae": 0.0008879333740423124,
+          "within_patch_mae": 0.00019510552275064244,
+          "seam_excess_mae": 0.0006928278512916699,
+          "seam_to_within_patch_ratio": 4.55104172103395,
+          "all_interior_edges_mae": 0.0004291689860248552,
+          "seam_edge_count": 93750,
+          "within_patch_edge_count": 183750,
+          "phase_mae": [
+            0.0008879333740423124,
+            0.00019877225607136886,
+            0.00019128600887488573
+          ]
+        },
+        "y": {
+          "seam_mae": 0.0009104405721798539,
+          "within_patch_mae": 0.00019621636522617066,
+          "seam_excess_mae": 0.0007142242069536833,
+          "seam_to_within_patch_ratio": 4.639982863460069,
+          "all_interior_edges_mae": 0.0004375083270348474,
+          "seam_edge_count": 93750,
+          "within_patch_edge_count": 183750,
+          "phase_mae": [
+            0.0009104405721798539,
+            0.0001999667623291413,
+            0.00019230970157724288
+          ]
+        },
+        "combined": {
+          "seam_mae": 0.0008991869731110831,
+          "within_patch_mae": 0.00019566094398840655,
+          "seam_excess_mae": 0.0007035260291226766,
+          "seam_to_within_patch_ratio": 4.595638530520237,
+          "all_interior_edges_mae": 0.00043333865652985133
+        }
+      },
+      "fixed_p5_lattice": {
+        "period": 5,
+        "x": {
+          "seam_mae": 0.0004338046527201576,
+          "within_patch_mae": 0.000428087330462618,
+          "seam_excess_mae": 5.717322257539582e-06,
+          "seam_to_within_patch_ratio": 1.013355504474662,
+          "all_interior_edges_mae": 0.0004291689860248552,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0004338046527201576,
+            0.0004528928800548116,
+            0.00040992186499966515,
+            0.0004278497221072515,
+            0.00042168485468874374
+          ]
+        },
+        "y": {
+          "seam_mae": 0.0004518629895168401,
+          "within_patch_mae": 0.00043415890578904915,
+          "seam_excess_mae": 1.7704083727790928e-05,
+          "seam_to_within_patch_ratio": 1.0407778891362718,
+          "all_interior_edges_mae": 0.0004375083270348474,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0004518629895168401,
+            0.00043740991126745937,
+            0.0004286831478567587,
+            0.00043685946880529325,
+            0.0004336830952266852
+          ]
+        },
+        "combined": {
+          "seam_mae": 0.00044283382111849883,
+          "within_patch_mae": 0.00043112311812583355,
+          "seam_excess_mae": 1.1710702992665282e-05,
+          "seam_to_within_patch_ratio": 1.027163245254798,
+          "all_interior_edges_mae": 0.00043333865652985133
+        }
+      }
+    },
+    "overlap_p5": {
+      "mean_relative_l2": 0.5554620941977838,
+      "comparison_sample_relative_l2": 0.5776882561669932,
+      "own_lattice": {
+        "period": 5,
+        "x": {
+          "seam_mae": 0.0007200693751596624,
+          "within_patch_mae": 0.00030686854456861814,
+          "seam_excess_mae": 0.00041320083059104425,
+          "seam_to_within_patch_ratio": 2.346507610194793,
+          "all_interior_edges_mae": 0.0003850416746804373,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0007200693751596624,
+            0.0003384781039050884,
+            0.0002304183786859115,
+            0.0003099352710445722,
+            0.0003486424246389005
+          ]
+        },
+        "y": {
+          "seam_mae": 0.0005284607977562007,
+          "within_patch_mae": 0.0002962854074159016,
+          "seam_excess_mae": 0.00023217539034029914,
+          "seam_to_within_patch_ratio": 1.783620740438256,
+          "all_interior_edges_mae": 0.00034021048126406633,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0005284607977562007,
+            0.00027869721963587736,
+            0.0003122721597717868,
+            0.0003160876434089409,
+            0.00027808460684700147
+          ]
+        },
+        "combined": {
+          "seam_mae": 0.0006242650864579316,
+          "within_patch_mae": 0.0003015769759922599,
+          "seam_excess_mae": 0.00032268811046567167,
+          "seam_to_within_patch_ratio": 2.0700024741741347,
+          "all_interior_edges_mae": 0.0003626260779722518
+        }
+      },
+      "fixed_p5_lattice": {
+        "period": 5,
+        "x": {
+          "seam_mae": 0.0007200693751596624,
+          "within_patch_mae": 0.00030686854456861814,
+          "seam_excess_mae": 0.00041320083059104425,
+          "seam_to_within_patch_ratio": 2.346507610194793,
+          "all_interior_edges_mae": 0.0003850416746804373,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0007200693751596624,
+            0.0003384781039050884,
+            0.0002304183786859115,
+            0.0003099352710445722,
+            0.0003486424246389005
+          ]
+        },
+        "y": {
+          "seam_mae": 0.0005284607977562007,
+          "within_patch_mae": 0.0002962854074159016,
+          "seam_excess_mae": 0.00023217539034029914,
+          "seam_to_within_patch_ratio": 1.783620740438256,
+          "all_interior_edges_mae": 0.00034021048126406633,
+          "seam_edge_count": 52500,
+          "within_patch_edge_count": 225000,
+          "phase_mae": [
+            0.0005284607977562007,
+            0.00027869721963587736,
+            0.0003122721597717868,
+            0.0003160876434089409,
+            0.00027808460684700147
+          ]
+        },
+        "combined": {
+          "seam_mae": 0.0006242650864579316,
+          "within_patch_mae": 0.0003015769759922599,
+          "seam_excess_mae": 0.00032268811046567167,
+          "seam_to_within_patch_ratio": 2.0700024741741347,
+          "all_interior_edges_mae": 0.0003626260779722518
+        }
+      }
+    }
+  }
+}
